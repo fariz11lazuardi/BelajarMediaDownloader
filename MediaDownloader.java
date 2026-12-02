@@ -794,6 +794,30 @@ public class MediaDownloader {
 
     private static int jalankan(List<String> perintah, Consumer<String> logBaris, KendaliUnduh kendali)
         throws IOException, InterruptedException {
+        int profil = perintah.indexOf("--impersonate") + 1;
+        if (profil == 0 || !"Safari:IOS".equals(perintah.get(profil))) {
+            return jalankanSekali(perintah, logBaris, kendali);
+        }
+
+        boolean[] ditolak = {false};
+        int hasil = jalankanSekali(perintah, baris -> {
+            if (baris.startsWith("ERROR: [TikTok]") && baris.contains("HTTP Error 403")) {
+                ditolak[0] = true;
+            }
+            logBaris.accept(baris);
+        }, kendali);
+        if (hasil == 0 || !ditolak[0] || (kendali != null && kendali.dibatalkan())) {
+            return hasil;
+        }
+
+        logBaris.accept("TikTok menolak permintaan. Mencoba sekali lagi dengan profil Chrome.");
+        List<String> percobaan = new ArrayList<>(perintah);
+        percobaan.set(profil, "Chrome:Windows");
+        return jalankanSekali(percobaan, logBaris, kendali);
+    }
+
+    private static int jalankanSekali(List<String> perintah, Consumer<String> logBaris, KendaliUnduh kendali)
+        throws IOException, InterruptedException {
         ProcessBuilder builder = new ProcessBuilder(perintah).redirectErrorStream(true);
         builder.environment().put("PYTHONIOENCODING", "utf-8");
 
@@ -816,7 +840,7 @@ public class MediaDownloader {
         Path tools = direktoriTools();
         String host = url.getHost().toLowerCase(Locale.ROOT);
         if (host.equals("tiktok.com") || host.endsWith(".tiktok.com")) {
-            perintah.addAll(List.of("--impersonate", "Chrome:Windows"));
+            perintah.addAll(List.of("--impersonate", "Safari:IOS"));
         }
 
         Path deno = tools.resolve("deno.exe");
